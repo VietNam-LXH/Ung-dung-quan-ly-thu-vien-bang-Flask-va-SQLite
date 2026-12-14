@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <title>Thư viện - Trang chủ</title>
+</head>
+<body>
+  <nav>
+    <a href="/">Trang chủ</a> |
+    <a href="/rent">Thuê / Đặt lịch</a> |
+    <!-- <a href="/admin">Admin</a> -->
+  </nav>
+  <hr>
+
+  <h1>Danh sách sách trong thư viện</h1>
+
+  <table border="1" cellpadding="6" cellspacing="0">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Tên sách</th>
+        <th>Thể loại</th>
+        <th>Tổng SL</th>
+        <th>Số lượng có thể thuê</th>
+        <th>Ngày sớm nhất có thể mượn/đặt</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for b in books %}
+      <tr>
+        <td>{{ b.id }}</td>
+        <td>{{ b.name }}</td>
+        <td>{{ b.category }}</td>
+        <td>{{ b.total_quantity }}</td>
+        <td>{{ b.available_quantity }}</td>
+        <td>{{ b.next_available_date }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="6">Chưa có sách nào. Hãy sang trang Admin để thêm sách.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

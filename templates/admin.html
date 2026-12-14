@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <title>Thư viện - Admin</title>
+</head>
+<body>
+  <nav>
+    <a href="/">Trang chủ</a> |
+    <a href="/rent">Thuê / Đặt lịch</a> |
+    <a href="/admin">Admin</a>
+  </nav>
+  <hr>
+
+  <h1>Quản lý thư viện (Admin)</h1>
+
+  <h2>1. Thêm sách mới</h2>
+  <form method="POST" action="/admin">
+    <input type="hidden" name="action" value="add_book">
+    <p>
+      <label>Tên sách:</label>
+      <input type="text" name="name" required>
+    </p>
+    <p>
+      <label>Thể loại:</label>
+      <input type="text" name="category" required>
+    </p>
+    <p>
+      <label>Số lượng:</label>
+      <input type="number" name="total_quantity" value="1" min="1" required>
+    </p>
+    <button type="submit">Thêm sách</button>
+  </form>
+
+  <hr>
+
+  <h2>2. Danh sách phiếu thuê / đặt trước</h2>
+  <table border="1" cellpadding="6" cellspacing="0">
+    <thead>
+      <tr>
+        <th>ID phiếu</th>
+        <th>Tên sách</th>
+        <th>Người mượn</th>
+        <th>Ngày mượn</th>
+        <th>Ngày trả</th>
+        <th>Trạng thái</th>
+        <th>Thao tác</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rentals %}
+      <tr>
+        <td>{{ r.id }}</td>
+        <td>{{ r.book_name }}</td>
+        <td>{{ r.borrower_name }}</td>
+        <td>{{ r.start_date }}</td>
+        <td>{{ r.end_date }}</td>
+        <td>{{ r.status }}</td>
+        <td>
+          {% if r.status != 'returned' %}
+          <form method="POST" action="/admin" style="display:inline;">
+            <input type="hidden" name="action" value="return_book">
+            <input type="hidden" name="rental_id" value="{{ r.id }}">
+            <button type="submit">Xác nhận đã trả</button>
+          </form>
+          {% else %}
+            Đã hoàn tất
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="7">Chưa có phiếu thuê nào.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

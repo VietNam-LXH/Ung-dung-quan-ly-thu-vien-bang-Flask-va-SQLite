@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <title>Thư viện - Thuê / Đặt lịch</title>
+</head>
+<body>
+  <nav>
+    <a href="/">Trang chủ</a> |
+    <a href="/rent">Thuê / Đặt lịch</a> |
+    <a href="/admin">Admin</a>
+  </nav>
+  <hr>
+
+  <h1>Thuê sách / Đặt lịch trước</h1>
+
+  {% if error %}
+    <p style="color: red;"><strong>Lỗi:</strong> {{ error }}</p>
+  {% endif %}
+
+  <form method="POST" action="/rent">
+    <p>
+      <label>Chọn sách:</label><br>
+      <select name="book_id" required>
+        {% for b in books %}
+          <option value="{{ b.id }}">
+            {{ b.name }} (Sớm nhất: {{ b.next_available_date }})
+          </option>
+        {% endfor %}
+      </select>
+    </p>
+
+    <p>
+      <label>Tên người mượn:</label><br>
+      <input type="text" name="borrower_name" required>
+    </p>
+
+    <p>
+      <label>Ngày mượn / bắt đầu:</label><br>
+      <input type="date" name="start_date" required>
+    </p>
+
+    <p>
+      <label>Ngày trả / kết thúc (để bằng ngày mượn nếu thuê 1 ngày):</label><br>
+      <input type="date" name="end_date" required>
+    </p>
+
+    <button type="submit">Xác nhận đăng ký</button>
+  </form>
+</body>
+</html>
