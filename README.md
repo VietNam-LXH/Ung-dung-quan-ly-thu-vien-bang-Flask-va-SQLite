@@ -1,4 +1,4 @@
-# Library app – giao diện mới
+# Library app 
 
 ## Cấu trúc
 - `app.py`, `db.py`: giữ nguyên logic ứng dụng.
