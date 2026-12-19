@@ -4,78 +4,88 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <title>Thư viện - Admin</title>
+  <title>Thư viện | Quản trị</title>
 </head>
 <body>
-  <nav>
-    <a href="/">Trang chủ</a> |
-    <a href="/rent">Thuê / Đặt lịch</a> |
-    <a href="/admin">Admin</a>
-  </nav>
-  <hr>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">Học viện Công nghệ Bưu chính Viễn thông </a>
+      <nav class="main-nav"><a href="/">Trang chủ</a><a href="/rent">Thuê / Đặt lịch</a><a class="active" href="/admin">Quản trị</a></nav>
+    </div>
+  </header>
 
-  <h1>Quản lý thư viện (Admin)</h1>
+  <main class="container page">
+    <section class="page-heading">
+      <div><p class="eyebrow">ADMINISTRATION</p><h1>Quản lý thư viện</h1><p class="muted">Quản lý danh mục đầu sách và trạng thái các phiếu thuê.</p></div>
+    </section>
 
-  <h2>1. Thêm sách mới</h2>
-  <form method="POST" action="/admin">
-    <input type="hidden" name="action" value="add_book">
-    <p>
-      <label>Tên sách:</label>
-      <input type="text" name="name" required>
-    </p>
-    <p>
-      <label>Thể loại:</label>
-      <input type="text" name="category" required>
-    </p>
-    <p>
-      <label>Số lượng:</label>
-      <input type="number" name="total_quantity" value="1" min="1" required>
-    </p>
-    <button type="submit">Thêm sách</button>
-  </form>
+    {% if message %}<div class="alert alert-success" role="status">{{ message }}</div>{% endif %}
+    {% if error %}<div class="alert alert-error" role="alert"><strong>Lỗi:</strong> {{ error }}</div>{% endif %}
 
-  <hr>
+    <section class="panel">
+      <div class="panel-heading"><div><p class="eyebrow">01 / DANH MỤC</p><h2>Thêm đầu sách mới</h2></div></div>
+      <form method="POST" action="/admin" class="form-grid">
+        <input type="hidden" name="action" value="add_book">
+        <label>Tên sách<input type="text" name="name" placeholder="Nhập tên đầu sách" required></label>
+        <label>Thể loại<input type="text" name="category" placeholder="Ví dụ: Công nghệ thông tin" required></label>
+        <label>Số lượng bản<input type="number" name="total_quantity" value="1" min="1" required></label>
+        <div class="form-action"><button class="button button-primary" type="submit">Thêm sách</button></div>
+      </form>
+    </section>
 
-  <h2>2. Danh sách phiếu thuê / đặt trước</h2>
-  <table border="1" cellpadding="6" cellspacing="0">
-    <thead>
-      <tr>
-        <th>ID phiếu</th>
-        <th>Tên sách</th>
-        <th>Người mượn</th>
-        <th>Ngày mượn</th>
-        <th>Ngày trả</th>
-        <th>Trạng thái</th>
-        <th>Thao tác</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for r in rentals %}
-      <tr>
-        <td>{{ r.id }}</td>
-        <td>{{ r.book_name }}</td>
-        <td>{{ r.borrower_name }}</td>
-        <td>{{ r.start_date }}</td>
-        <td>{{ r.end_date }}</td>
-        <td>{{ r.status }}</td>
-        <td>
-          {% if r.status != 'returned' %}
-          <form method="POST" action="/admin" style="display:inline;">
-            <input type="hidden" name="action" value="return_book">
-            <input type="hidden" name="rental_id" value="{{ r.id }}">
-            <button type="submit">Xác nhận đã trả</button>
-          </form>
-          {% else %}
-            Đã hoàn tất
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="7">Chưa có phiếu thuê nào.</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+    <section class="panel">
+      <div class="panel-heading"><div><p class="eyebrow">02 / DANH MỤC</p><h2>Danh sách đầu sách</h2></div><span class="small-note">Xóa chỉ áp dụng với sách chưa phát sinh phiếu thuê</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Tên sách</th><th>Thể loại</th><th>Tổng số bản</th><th>Thao tác</th></tr></thead>
+          <tbody>
+            {% for b in books %}
+            <tr>
+              <td class="mono">{{ b.id }}</td><td class="book-name">{{ b.name }}</td><td><span class="tag">{{ b.category }}</span></td><td>{{ b.total_quantity }}</td>
+              <td>
+                <form method="POST" action="/admin" class="inline-form" onsubmit="return confirm('Bạn chắc chắn muốn xóa đầu sách {{ b.name|e }}?');">
+                  <input type="hidden" name="action" value="delete_book">
+                  <input type="hidden" name="book_id" value="{{ b.id }}">
+                  <button class="button button-danger button-small" type="submit">Xóa đầu sách</button>
+                </form>
+              </td>
+            </tr>
+            {% else %}<tr><td colspan="5" class="empty-state">Chưa có đầu sách nào trong hệ thống.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-heading"><div><p class="eyebrow">03 / NGHIỆP VỤ</p><h2>Phiếu thuê và đặt trước</h2></div></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID phiếu</th><th>Tên sách</th><th>Người mượn</th><th>Ngày bắt đầu</th><th>Ngày kết thúc</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <tbody>
+            {% for r in rentals %}
+            <tr>
+              <td class="mono">{{ r.id }}</td><td class="book-name">{{ r.book_name }}</td><td>{{ r.borrower_name }}</td>
+              <td class="mono">{{ r.start_date }}</td><td class="mono">{{ r.end_date }}</td>
+              <td>
+                {% if r.status == 'returned' %}<span class="status status-returned">Đã trả</span>
+                {% elif r.status == 'reserved' %}<span class="status status-reserved">Đặt trước</span>
+                {% else %}<span class="status status-available">Đang thuê</span>{% endif %}
+              </td>
+              <td>
+                {% if r.status != 'returned' %}
+                <form method="POST" action="/admin" class="inline-form">
+                  <input type="hidden" name="action" value="return_book"><input type="hidden" name="rental_id" value="{{ r.id }}">
+                  <button class="button button-secondary button-small" type="submit">Xác nhận đã trả</button>
+                </form>
+                {% else %}<span class="small-note">Đã hoàn tất</span>{% endif %}
+              </td>
+            </tr>
+            {% else %}<tr><td colspan="7" class="empty-state">Chưa có phiếu thuê hoặc đặt trước nào.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="container">Khu vực quản trị thư viện</div></footer>
 </body>
 </html>

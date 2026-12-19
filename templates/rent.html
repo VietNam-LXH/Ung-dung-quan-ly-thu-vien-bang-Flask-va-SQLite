@@ -4,50 +4,173 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <title>Thư viện - Thuê / Đặt lịch</title>
+  <title>Thư viện | Thuê / Đặt lịch</title>
+  <style>
+    .availability-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin:12px 0 18px}
+    .calendar-wrap{max-width:480px;margin:0 auto}.month{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+    .swatch{width:13px;height:13px;border:1px solid #cbd5e1;border-radius:4px;display:inline-block}
+    .swatch.free{background:#dcfce7}.swatch.busy{background:#fee2e2}.swatch.past{background:#f1f5f9}
+    .calendar-navigation{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+    /* .calendar-wrap{max-width:480px}.month{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff} */
+    .calendar{width:100%;border-collapse:collapse;table-layout:fixed}.calendar th,.calendar td{text-align:center;padding:9px 3px;border:1px solid #edf0f4}
+    .calendar th{font-size:.8rem;color:var(--muted);font-weight:700}.calendar td{border-radius:4px}
+    .calendar td.free{background:#dcfce7;color:#166534}.calendar td.busy{background:#fee2e2;color:#991b1b}
+    .calendar td.past{background:#f1f5f9;color:#94a3b8}.calendar td.today{outline:2px solid #2563eb;outline-offset:-2px;font-weight:800}
+    .book-calendar{margin-top:16px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fbfcfe}
+    .book-calendar h2{margin:0}.calendar-status{min-height:1.4em;color:#b42318;font-size:.9rem}
+    .calendar-navigation button:disabled{opacity:.45;cursor:not-allowed}
+  </style>
 </head>
 <body>
-  <nav>
-    <a href="/">Trang chủ</a> |
-    <a href="/rent">Thuê / Đặt lịch</a> |
-    <a href="/admin">Admin</a>
-  </nav>
-  <hr>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">Học viện Công nghệ Bưu chính Viễn thông </a>
+      <nav class="main-nav"><a href="/">Trang chủ</a><a class="active" href="/rent">Thuê / Đặt lịch</a>
+    </div>
+  </header>
 
-  <h1>Thuê sách / Đặt lịch trước</h1>
+  <main class="container page">
+    <section class="page-heading"><div><p class="eyebrow">BOOKING</p><h1>Thuê sách / Đặt lịch trước</h1><p class="muted">Chọn đầu sách và kiểm tra lịch khả dụng trước khi gửi đăng ký.</p></div></section>
+    {% if error %}<div class="alert alert-error" role="alert"><strong>Không thể đăng ký:</strong> {{ error }}</div>{% endif %}
 
-  {% if error %}
-    <p style="color: red;"><strong>Lỗi:</strong> {{ error }}</p>
-  {% endif %}
+    {% if books %}
+    <form method="POST" action="/rent" class="stack-form">
+      <section class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">01 / LỰA CHỌN</p><h2>Thông tin đăng ký</h2></div></div>
+        <label for="book_id">Đầu sách cần thuê</label>
+        <select name="book_id" id="book_id" required>
+          {% for b in books %}<option value="{{ b.id }}">{{ b.name }} (còn {{ b.available_quantity }} bản hôm nay; sớm nhất: {{ b.next_available_date }})</option>{% endfor %}
+        </select>
+      </section>
 
-  <form method="POST" action="/rent">
-    <p>
-      <label>Chọn sách:</label><br>
-      <select name="book_id" required>
+      <section class="panel" id="availability-calendars">
+        <div class="panel-heading"><div><p class="eyebrow">02 / LỊCH KHẢ DỤNG</p><h2>Lịch ngày có thể thuê</h2></div></div>
+        <p class="muted">Chọn đầu sách để xem tình trạng từng ngày. Bấm nút chuyển tháng để xem lịch tiếp theo.</p>
+        <div class="availability-legend">
+          <span class="legend-item"><i class="swatch free"></i>Còn sách</span>
+          <span class="legend-item"><i class="swatch busy"></i>Đã kín</span>
+          <span class="legend-item"><i class="swatch past"></i>Đã qua</span>
+          <span class="legend-item">Viền xanh: hôm nay</span>
+        </div>
+
         {% for b in books %}
-          <option value="{{ b.id }}">
-            {{ b.name }} (Sớm nhất: {{ b.next_available_date }})
-          </option>
+        <div class="book-calendar" data-book-calendar="{{ b.id }}" data-year="{{ b.calendar[0].year }}" data-month="{{ b.calendar[0].month }}" {% if not loop.first %}hidden{% endif %}>
+          <div class="panel-heading"><h2>{{ b.name }}</h2><span class="small-note">Sớm nhất: <strong>{{ b.next_available_date }}</strong></span></div>
+          <div class="calendar-navigation">
+            <button class="button button-secondary button-small previous-month" type="button">← Tháng trước</button>
+            <strong class="current-month">{{ b.calendar[0].title }}</strong>
+            <button class="button button-secondary button-small next-month" type="button">Tháng sau →</button>
+          </div>
+          <div class="calendar-wrap"><div class="month"><table class="calendar">
+            <thead><tr><th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T6</th><th>T7</th><th>CN</th></tr></thead>
+            <tbody class="calendar-body">
+              {% for week in b.calendar[0].weeks %}<tr>{% for cell in week %}
+                {% if cell %}<td class="{% if cell.is_past %}past{% elif cell.is_free %}free{% else %}busy{% endif %} {% if cell.is_today %}today{% endif %}" title="{{ cell.date }} — còn {{ cell.available }} bản">{{ cell.day }}</td>
+                {% else %}<td></td>{% endif %}
+              {% endfor %}</tr>{% endfor %}
+            </tbody>
+          </table></div></div>
+          <p class="calendar-status" aria-live="polite"></p>
+        </div>
         {% endfor %}
-      </select>
-    </p>
+      </section>
 
-    <p>
-      <label>Tên người mượn:</label><br>
-      <input type="text" name="borrower_name" required>
-    </p>
+      <section class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">03 / NGƯỜI MƯỢN</p><h2>Thời gian đăng ký</h2></div></div>
+        <div class="form-grid">
+          <label class="span-all" for="borrower_name">Tên người mượn<input type="text" id="borrower_name" name="borrower_name" placeholder="Nhập họ và tên" required></label>
+          <label for="start_date">Ngày bắt đầu<input type="date" id="start_date" name="start_date" min="{{ today }}" required></label>
+          <label for="end_date">Ngày kết thúc<input type="date" id="end_date" name="end_date" min="{{ today }}" required></label>
+        </div>
+        <p class="small-note">Ngày kết thúc phải bằng hoặc sau ngày bắt đầu. Hệ thống sẽ kiểm tra số bản còn trống trong toàn bộ khoảng ngày đã chọn.</p>
+        <button class="button button-primary" type="submit">Xác nhận đăng ký</button>
+      </section>
+    </form>
+    {% else %}
+      <section class="panel empty-panel"><h2>Chưa có đầu sách để đăng ký</h2><p class="muted">Vui lòng quay lại sau khi thư viện được bổ sung sách.</p></section>
+    {% endif %}
+  </main>
+  <footer class="site-footer"><div class="container">Hệ thống quản lý cho thuê sách và đặt lịch trực tuyến</div></footer>
 
-    <p>
-      <label>Ngày mượn / bắt đầu:</label><br>
-      <input type="date" name="start_date" required>
-    </p>
+  {% if books %}
+  <script>
+    const bookSelect = document.getElementById("book_id");
+    const calendars = document.querySelectorAll("[data-book-calendar]");
+    const today = "{{ today }}";
 
-    <p>
-      <label>Ngày trả / kết thúc (để bằng ngày mượn nếu thuê 1 ngày):</label><br>
-      <input type="date" name="end_date" required>
-    </p>
+    function monthIndex(year, month) { return year * 12 + month - 1; }
 
-    <button type="submit">Xác nhận đăng ký</button>
-  </form>
+    function updatePreviousButton(calendar, year, month) {
+      const now = new Date(today + "T00:00:00");
+      calendar.querySelector(".previous-month").disabled =
+        monthIndex(year, month) <= monthIndex(now.getFullYear(), now.getMonth() + 1);
+    }
+
+    function showSelectedCalendar() {
+      const selectedId = bookSelect.value;
+      calendars.forEach((calendar) => { calendar.hidden = calendar.dataset.bookCalendar !== selectedId; });
+    }
+
+    async function loadMonth(calendar, year, month) {
+      const bookId = calendar.dataset.bookCalendar;
+      const status = calendar.querySelector(".calendar-status");
+      const title = calendar.querySelector(".current-month");
+      const body = calendar.querySelector(".calendar-body");
+      const previous = calendar.querySelector(".previous-month");
+      const next = calendar.querySelector(".next-month");
+      previous.disabled = true;
+      next.disabled = true;
+      status.textContent = "Đang tải lịch...";
+
+      try {
+        const response = await fetch(`/api/books/${bookId}/calendar/${year}/${month}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Không thể tải lịch.");
+
+        title.textContent = data.title;
+        body.innerHTML = data.weeks.map((week) => `<tr>${week.map((cell) => {
+          if (!cell) return "<td></td>";
+          const className = `${cell.is_past ? "past" : (cell.is_free ? "free" : "busy")} ${cell.is_today ? "today" : ""}`;
+          return `<td class="${className}" title="${cell.date} — còn ${cell.available} bản">${cell.day}</td>`;
+        }).join("")}</tr>`).join("");
+        calendar.dataset.year = data.year;
+        calendar.dataset.month = data.month;
+        status.textContent = "";
+        updatePreviousButton(calendar, data.year, data.month);
+        next.disabled = data.year === 9999 && data.month === 12;
+      } catch (error) {
+        status.textContent = error.message;
+        previous.disabled = false;
+        next.disabled = false;
+      }
+    }
+
+    calendars.forEach((calendar) => {
+      const year = Number(calendar.dataset.year);
+      const month = Number(calendar.dataset.month);
+      calendar.querySelector(".previous-month").addEventListener("click", () => {
+        let y = Number(calendar.dataset.year), m = Number(calendar.dataset.month) - 1;
+        if (m === 0) { m = 12; y--; }
+        loadMonth(calendar, y, m);
+      });
+      calendar.querySelector(".next-month").addEventListener("click", () => {
+        let y = Number(calendar.dataset.year), m = Number(calendar.dataset.month) + 1;
+        if (m === 13) { m = 1; y++; }
+        loadMonth(calendar, y, m);
+      });
+      updatePreviousButton(calendar, year, month);
+    });
+
+    bookSelect.addEventListener("change", showSelectedCalendar);
+    showSelectedCalendar();
+
+    const startInput = document.getElementById("start_date");
+    const endInput = document.getElementById("end_date");
+    startInput.addEventListener("change", () => {
+      endInput.min = startInput.value || today;
+      if (endInput.value && endInput.value < startInput.value) endInput.value = startInput.value;
+    });
+  </script>
+  {% endif %}
 </body>
 </html>
