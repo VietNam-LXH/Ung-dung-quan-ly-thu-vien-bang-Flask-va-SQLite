@@ -9,12 +9,7 @@
 
 ## Hướng dẫn cài đặt và chạy
 
-### 1. Tạo và kích hoạt môi trường ảo (`venv`)
-
-Tạo môi trường ảo (chỉ cần làm ở lần đầu tiên):
-```bash
-python -m venv venv
-```
+### 1. Kích hoạt môi trường ảo (`venv`)
 
 Kích hoạt môi trường ảo theo hệ điều hành của bạn:
 * **Windows (Command Prompt):**
