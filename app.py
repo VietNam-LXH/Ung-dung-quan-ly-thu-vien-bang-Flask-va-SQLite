@@ -1,11 +1,8 @@
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request, redirect, url_for, jsonify
+from datetime import date
 from db import (
-    init_db,
-    get_books_with_availability,
-    create_rental,
-    add_book,
-    get_all_rentals,
-    mark_returned,
+    init_db, get_books_with_availability, create_rental, add_book,
+    delete_book, get_all_rentals, mark_returned, get_book_calendar_month,
 )
 
 app = Flask(__name__)
@@ -14,54 +11,67 @@ init_db()
 
 @app.route("/")
 def home():
-    items = get_books_with_availability()
-    if(items is not None):
-        return render_template("index.html", books=items)
-    else:
-        return render_template("no_book.html", )
+    books = get_books_with_availability()
+    return render_template("index.html", books=books or [])
 
 
 @app.route("/rent", methods=["GET", "POST"])
 def rent():
-    items = get_books_with_availability()
-    if(items is None):
-        return render_template("no_book.html",)
-    else:
-        error = None
-        if request.method == "POST":
-            try:
-                book_id = request.form.get("book_id")
-                borrower_name = request.form.get("borrower_name", "")
-                start_date = request.form.get("start_date", "")
-                end_date = request.form.get("end_date", "")
-                create_rental(book_id, borrower_name, start_date, end_date)
-                return redirect(url_for("home"))
-            except ValueError as e:
-                error = str(e)
+    error = None
+    books = get_books_with_availability() or []
+    if request.method == "POST":
+        try:
+            create_rental(
+                request.form.get("book_id"),
+                request.form.get("borrower_name", ""),
+                request.form.get("start_date", ""),
+                request.form.get("end_date", ""),
+            )
+            return redirect(url_for("home"))
+        except (ValueError, TypeError) as exc:
+            error = str(exc)
+            books = get_books_with_availability() or []
+    return render_template("rent.html", books=books, error=error, today=date.today().isoformat())
 
-        books = get_books_with_availability()
-        return render_template("rent.html", books=books, error=error)
-    
+
+@app.route("/api/books/<int:book_id>/calendar/<int:year>/<int:month>")
+def book_calendar_month(book_id, year, month):
+    try:
+        return jsonify(get_book_calendar_month(book_id, year, month))
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 400
+
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
+    message = None
+    error = None
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "add_book":
-            name = request.form.get("name", "").strip()
-            category = request.form.get("category", "").strip()
-            total_quantity = int(request.form.get("total_quantity", 1))
-            if name:
-                add_book(name, category, total_quantity)
-        elif action == "return_book":
-            rental_id = request.form.get("rental_id")
-            if rental_id:
-                mark_returned(int(rental_id))
-        return redirect(url_for("admin"))
+        try:
+            if action == "add_book":
+                add_book(
+                    request.form.get("name", ""),
+                    request.form.get("category", ""),
+                    request.form.get("total_quantity", 1),
+                )
+                message = "Đã thêm đầu sách."
+            elif action == "return_book":
+                mark_returned(request.form.get("rental_id"))
+                message = "Đã cập nhật trạng thái trả sách."
+            elif action == "delete_book":
+                delete_book(request.form.get("book_id"))
+                message = "Đã xóa đầu sách."
+        except (ValueError, TypeError) as exc:
+            error = str(exc)
 
-    books = get_books_with_availability()
-    rentals = get_all_rentals()
-    return render_template("admin.html", books=books, rentals=rentals)
+    return render_template(
+        "admin.html",
+        books=get_books_with_availability() or [],
+        rentals=get_all_rentals(),
+        message=message,
+        error=error,
+    )
 
 
 if __name__ == "__main__":

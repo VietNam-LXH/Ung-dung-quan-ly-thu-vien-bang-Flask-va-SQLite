@@ -1,5 +1,6 @@
 import sqlite3
 from datetime import date, datetime, timedelta
+import calendar
 
 DB_NAME = "db.db"
 
@@ -14,8 +15,6 @@ def get_connection():
 def init_db():
     conn = get_connection()
     curr = conn.cursor()
-
-    # 1. Bảng books: lưu thông tin đầu sách
     curr.execute("""
         CREATE TABLE IF NOT EXISTS books (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -24,169 +23,178 @@ def init_db():
             total_quantity INTEGER NOT NULL DEFAULT 1
         )
     """)
-
-    # 2. Bảng rentals: lưu lịch thuê / đặt trước (nối với books qua book_id)
     curr.execute("""
         CREATE TABLE IF NOT EXISTS rentals (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             book_id INTEGER NOT NULL,
             borrower_name TEXT NOT NULL,
-            start_date TEXT NOT NULL,   -- Định dạng YYYY-MM-DD
-            end_date TEXT NOT NULL,     -- Định dạng YYYY-MM-DD
-            status TEXT NOT NULL DEFAULT 'renting',  -- 'reserved' | 'renting' | 'returned'
-            avaliable_quantity INTERGER NOT NULL DEFAULT 1,
+            start_date TEXT NOT NULL,
+            end_date TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'renting',
+            available_quantity INTEGER NOT NULL DEFAULT 1,
             FOREIGN KEY (book_id) REFERENCES books(id)
         )
     """)
-
-    # Thêm dữ liệu mẫu nếu bảng books còn trống
-        # curr.execute("SELECT COUNT(*) FROM books")
-    # if curr.fetchone()[0] == 0:
-    #     sample_books = [
-    #         ("Lập trình Python cơ bản", "Công nghệ thông tin", 1),
-    #         ("Giải tích 1", "Toán học", 1),
-    #         ("Nhà giả kim", "Văn học", 1),
-    #     ]
-    #     curr.executemany(
-    #         "INSERT INTO books (name, category, total_quantity) VALUES (?, ?, ?)",
-    #         sample_books,
-    #     )
     conn.commit()
     conn.close()
 
 
+def _load_active_rentals(curr, book_id):
+    curr.execute("""
+        SELECT start_date, end_date
+        FROM rentals
+        WHERE book_id = ? AND status != 'returned'
+    """, (book_id,))
+    return [
+        (date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"]))
+        for row in curr.fetchall()
+    ]
+
+
+def _availability_for_day(total_qty, rentals, day):
+    busy = sum(1 for start, end in rentals if start <= day <= end)
+    return max(0, total_qty - busy)
+
+
+def _build_calendar_month(total_qty, rentals, year, month, today=None):
+    """Tạo dữ liệu khả dụng cho đúng một tháng."""
+    if not 1 <= month <= 12 or not 1 <= year <= 9999:
+        raise ValueError("Tháng hoặc năm không hợp lệ.")
+
+    today = today or date.today()
+    weeks = calendar.monthcalendar(year, month)
+    cells = []
+    for week in weeks:
+        row = []
+        for day_num in week:
+            if day_num == 0:
+                row.append(None)
+                continue
+            d = date(year, month, day_num)
+            available = _availability_for_day(total_qty, rentals, d)
+            row.append({
+                "day": day_num,
+                "date": d.isoformat(),
+                "available": available,
+                "is_past": d < today,
+                "is_today": d == today,
+                "is_free": available > 0,
+            })
+        cells.append(row)
+
+    return {
+        "year": year,
+        "month": month,
+        "title": f"Tháng {month:02d}/{year}",
+        "weeks": cells,
+    }
+
+
+def get_book_calendar_month(book_id, year, month):
+    """Lấy dữ liệu lịch của một đầu sách trong một tháng (dùng cho chuyển tháng)."""
+    conn = get_connection()
+    try:
+        curr = conn.cursor()
+        curr.execute(
+            "SELECT total_quantity FROM books WHERE id = ?", (int(book_id),)
+        )
+        book = curr.fetchone()
+        if not book:
+            raise ValueError("Không tìm thấy đầu sách.")
+        rentals = _load_active_rentals(curr, int(book_id))
+        return _build_calendar_month(
+            book["total_quantity"], rentals, int(year), int(month)
+        )
+    finally:
+        conn.close()
+
+
 def get_books_with_availability():
-    """Lấy danh sách sách kèm số lượng rảnh hôm nay và ngày khả dụng tiếp theo."""
     conn = get_connection()
     curr = conn.cursor()
+    curr.execute("SELECT id, name, category, total_quantity FROM books ORDER BY id")
+    books = curr.fetchall()
+    today = date.today()
+    result = []
 
-    curr.execute("SELECT COUNT(*) FROM books")
-    if curr.fetchone()[0] != 0:
-        curr.execute("SELECT id, name, category, total_quantity FROM books")
-        books = curr.fetchall()
+    for book in books:
+        total_qty = book["total_quantity"]
+        rentals = _load_active_rentals(curr, book["id"])
+        available_today = _availability_for_day(total_qty, rentals, today)
 
-        today = date.today()
-        today_str = today.isoformat()
-        result = []
+        # Tìm ngày đầu tiên còn ít nhất một bản, kể cả hôm nay.
+        next_day = today
+        while _availability_for_day(total_qty, rentals, next_day) == 0:
+            next_day += timedelta(days=1)
 
-        for b in books:
-            total_qty = b["total_quantity"]
-            curr.execute(
-                """
-                SELECT start_date, end_date
-                FROM rentals
-                WHERE book_id = ? AND status != 'returned'
-                ORDER BY start_date ASC
-                """,
-                (b["id"],),
-            )
-            active_rentals = [
-                (
-                    datetime.strptime(r["start_date"], "%Y-%m-%d").date(),
-                    datetime.strptime(r["end_date"], "%Y-%m-%d").date(),
-                )
-                for r in curr.fetchall()
-            ]
+        result.append({
+            "id": book["id"],
+            "name": book["name"],
+            "category": book["category"],
+            "total_quantity": total_qty,
+            "available_quantity": available_today,
+            "is_available": available_today > 0,
+            "next_available_date": next_day.isoformat(),
+            "calendar": [_build_calendar_month(total_qty, rentals, today.year, today.month, today)],
+        })
 
-            # Đếm số bản đang bị chiếm trong ngày `d`
-            def busy_on(d):
-                return sum(1 for s, e in active_rentals if s <= d <= e)
-
-            busy_today = busy_on(today)
-            available_today = max(0, total_qty - busy_today)
-            is_available_today = available_today > 0
-
-            if is_available_today:
-                next_date = today
-            else:
-                # Tìm ngày gần nhất sau hôm nay mà số lượng đang bận < tổng số lượng
-                candidate = today + timedelta(days=1)
-                max_end = max((e for _, e in active_rentals), default=today)
-                while candidate <= max_end and busy_on(candidate) >= total_qty:
-                    candidate += timedelta(days=1)
-                next_date = candidate
-
-            result.append({
-                "id": b["id"],
-                "name": b["name"],
-                "category": b["category"],
-                "total_quantity": total_qty,
-                "available_quantity": available_today,
-                "is_available": is_available_today,
-                "next_available_date": next_date.isoformat(),
-            })
-        conn.close()
-        return result
+    conn.close()
+    return result or None
 
 
 def create_rental(book_id, borrower_name, start_date, end_date=None):
-    """Tạo phiếu thuê hoặc đặt lịch trước (hỗ trợ cả thuê 1 ngày và nhiều ngày)."""
     book_id = int(book_id)
     borrower_name = borrower_name.strip()
-    start_str = start_date.strip()
-    end_str = (end_date or "").strip() or start_str
-
     if not borrower_name:
         raise ValueError("Tên người mượn không được để trống.")
 
-    start_dt = datetime.strptime(start_str, "%Y-%m-%d").date()
-    end_dt = datetime.strptime(end_str, "%Y-%m-%d").date()
+    try:
+        start_dt = date.fromisoformat(start_date.strip())
+        end_dt = date.fromisoformat((end_date or "").strip() or start_date.strip())
+    except (ValueError, AttributeError):
+        raise ValueError("Ngày mượn hoặc ngày trả không hợp lệ.")
 
     if end_dt < start_dt:
         raise ValueError("Ngày trả không được nhỏ hơn ngày mượn.")
-
-    today_dt = date.today()
-    status = "renting" if start_dt <= today_dt else "reserved"
+    if start_dt < date.today():
+        raise ValueError("Không thể đăng ký thuê từ một ngày đã qua.")
 
     conn = get_connection()
-    curr = conn.cursor()
     try:
-        curr.execute(
-            """
-            SELECT COUNT(*)
-            FROM rentals
-            WHERE book_id = ?
-              AND status != 'returned'
-              AND start_date <= ?
-              AND end_date >= ?
-            """,
-            (book_id, end_dt.isoformat(), start_dt.isoformat()),
-        )
-        overlapping = curr.fetchone()[0]
-
+        curr = conn.cursor()
         curr.execute("SELECT total_quantity FROM books WHERE id = ?", (book_id,))
-        book_row = curr.fetchone()
-        if not book_row:
+        book = curr.fetchone()
+        if not book:
             raise ValueError("Không tìm thấy đầu sách.")
-        if overlapping >= book_row["total_quantity"]:
-            raise ValueError("Sách đã hết lượt trống trong khoảng ngày này.")
-        curr.execute(
-            """
+
+        rentals = _load_active_rentals(curr, book_id)
+        day = start_dt
+        while day <= end_dt:
+            if _availability_for_day(book["total_quantity"], rentals, day) <= 0:
+                raise ValueError(
+                    f"Sách đã hết lượt trống vào ngày {day.isoformat()} trong khoảng bạn chọn."
+                )
+            day += timedelta(days=1)
+
+        status = "renting" if start_dt <= date.today() else "reserved"
+        curr.execute("""
             INSERT INTO rentals (book_id, borrower_name, start_date, end_date, status)
             VALUES (?, ?, ?, ?, ?)
-            """,
-            (book_id, borrower_name, start_dt.isoformat(), end_dt.isoformat(), status),
-        )
+        """, (book_id, borrower_name, start_dt.isoformat(), end_dt.isoformat(), status))
         conn.commit()
-    except Exception as e:
+    except Exception:
         conn.rollback()
-        raise e
+        raise
     finally:
         conn.close()
 
 
 def get_all_rentals():
-    """Dùng JOIN để lấy danh sách phiếu thuê kèm tên sách cho trang Admin."""
     conn = get_connection()
     curr = conn.cursor()
     curr.execute("""
-        SELECT
-            rentals.id,
-            books.name AS book_name,
-            rentals.borrower_name,
-            rentals.start_date,
-            rentals.end_date,
-            rentals.status
+        SELECT rentals.id, books.name AS book_name, rentals.borrower_name,
+               rentals.start_date, rentals.end_date, rentals.status
         FROM rentals
         JOIN books ON rentals.book_id = books.id
         ORDER BY rentals.id DESC
@@ -195,32 +203,56 @@ def get_all_rentals():
     conn.close()
     return rows
 
+
 def add_book(name, category, total_quantity=1):
-    """Admin thêm đầu sách mới vào bảng books."""
+    name, category = name.strip(), category.strip()
+    quantity = int(total_quantity)
+    if not name or not category:
+        raise ValueError("Tên sách và thể loại không được để trống.")
+    if quantity < 1:
+        raise ValueError("Số lượng phải ít nhất là 1.")
+
     conn = get_connection()
-    curr = conn.cursor()
     try:
-        curr.execute(
-            """
-            INSERT INTO books (name, category, total_quantity)
-            VALUES (?, ?, ?)
-            """,
-            (name.strip(), category.strip(), int(total_quantity)),
+        conn.execute(
+            "INSERT INTO books (name, category, total_quantity) VALUES (?, ?, ?)",
+            (name, category, quantity),
         )
         conn.commit()
-    except Exception as e:
-        conn.rollback()
-        raise e
     finally:
         conn.close()
 
-def mark_returned(rental_id):
-    """Admin xác nhận trả sách."""
+
+def delete_book(book_id):
+    """Chỉ xóa đầu sách chưa từng phát sinh phiếu thuê để giữ lịch sử."""
     conn = get_connection()
-    curr = conn.cursor()
-    curr.execute(
-        "UPDATE rentals SET status = 'returned' WHERE id = ?",
-        (rental_id,),
-    )
-    conn.commit()
-    conn.close()
+    try:
+        curr = conn.cursor()
+        curr.execute("SELECT id FROM books WHERE id = ?", (int(book_id),))
+        if not curr.fetchone():
+            raise ValueError("Không tìm thấy đầu sách.")
+        curr.execute("SELECT COUNT(*) FROM rentals WHERE book_id = ?", (int(book_id),))
+        if curr.fetchone()[0]:
+            raise ValueError(
+                "Không thể xóa đầu sách đã có phiếu thuê/đặt lịch. "
+                "Hãy giữ đầu sách để bảo toàn lịch sử giao dịch."
+            )
+        curr.execute("DELETE FROM books WHERE id = ?", (int(book_id),))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def mark_returned(rental_id):
+    conn = get_connection()
+    try:
+        conn.execute(
+            "UPDATE rentals SET status = 'returned' WHERE id = ?",
+            (int(rental_id),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
