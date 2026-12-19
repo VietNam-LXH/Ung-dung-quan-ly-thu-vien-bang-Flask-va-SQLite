@@ -1,6 +1,6 @@
 # Library App
 
-Ứng dụng web quản lý thư viện.
+Ứng dụng quản lý thư viện bằng Flask và SQLite.
 
 ## Cấu trúc dự án
 - `app.py`, `db.py`: Xử lý logic chính của ứng dụng và cơ sở dữ liệu.
